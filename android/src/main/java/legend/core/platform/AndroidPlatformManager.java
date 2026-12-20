@@ -33,12 +33,9 @@ import legend.core.platform.input.InputKey;
 import legend.core.platform.input.KeyInputActivation;
 import legend.core.platform.input.Orientation;
 import legend.core.platform.input.ScancodeInputActivation;
-import legend.core.platform.input.TouchFaceButtonStyle;
-import legend.core.platform.input.TouchMoveControl;
 import legend.core.renderer.SubmapWidescreenMode;
 import legend.game.android.AndroidEnv;
 import legend.game.android.MenuNav;
-import legend.game.android.TouchControlsView;
 import legend.game.modding.events.input.InputPressedEvent;
 import legend.game.modding.events.input.InputReleasedEvent;
 import legend.game.saves.ConfigCategory;
@@ -68,19 +65,9 @@ import static legend.game.modding.coremod.CoreMod.MENU_OUTER_DEADZONE_CONFIG;
 import static legend.game.modding.coremod.CoreMod.MOVEMENT_INNER_DEADZONE_CONFIG;
 import static legend.game.modding.coremod.CoreMod.MOVEMENT_OUTER_DEADZONE_CONFIG;
 import static legend.game.modding.coremod.CoreMod.RECEIVE_INPUT_ON_INACTIVE_WINDOW_CONFIG;
-import static legend.game.modding.coremod.CoreMod.TOUCH_CONTROLS_OPACITY_CONFIG;
-import static legend.game.modding.coremod.CoreMod.TOUCH_DPAD_SCALE_CONFIG;
-import static legend.game.modding.coremod.CoreMod.TOUCH_DPAD_X_CONFIG;
-import static legend.game.modding.coremod.CoreMod.TOUCH_DPAD_Y_CONFIG;
-import static legend.game.modding.coremod.CoreMod.TOUCH_STICK_X_CONFIG;
-import static legend.game.modding.coremod.CoreMod.TOUCH_STICK_Y_CONFIG;
 import static legend.game.modding.coremod.CoreMod.ALLOW_WIDESCREEN_CONFIG;
 import static legend.game.modding.coremod.CoreMod.LEGACY_WIDESCREEN_MODE_CONFIG;
 import static legend.game.modding.coremod.CoreMod.ORIENTATION_CONFIG;
-import static legend.game.modding.coremod.CoreMod.TOUCH_FACE_SCALE_CONFIG;
-import static legend.game.modding.coremod.CoreMod.TOUCH_FACE_X_CONFIG;
-import static legend.game.modding.coremod.CoreMod.TOUCH_FACE_Y_CONFIG;
-import static legend.game.modding.coremod.CoreMod.TOUCH_MOVE_CONTROL_CONFIG;
 
 /**
  * Android PlatformManager. Mirrors upstream SdlPlatformManager's tickInput()
@@ -104,22 +91,10 @@ public class AndroidPlatformManager extends PlatformManager {
   private final Map<InputAction, InputActionState> actionStates = new HashMap<>();
   private final Map<InputAction, AxisInputState> axisActionStates = new HashMap<>();
   private boolean clearActionStates;
-  private TouchFaceButtonStyle lastFaceButtonStyle;
-  private TouchMoveControl lastMoveControl;
   private Orientation lastOrientation;
   /** The display's actual orientation last time configs were synced —
    *  graphics settings are scoped per orientation. Null until the first sync. */
   private Boolean effectivePortrait;
-  private float lastTouchOpacity = Float.NaN;
-  private float lastTouchFaceX = Float.NaN;
-  private float lastTouchFaceY = Float.NaN;
-  private float lastTouchFaceScale = Float.NaN;
-  private float lastTouchDpadX = Float.NaN;
-  private float lastTouchDpadY = Float.NaN;
-  private float lastTouchDpadScale = Float.NaN;
-  private float lastTouchStickX = Float.NaN;
-  private float lastTouchStickY = Float.NaN;
-  private TouchControlsView lastOverlay;
 
   private final IntSet gamepads = new IntOpenHashSet();
   private int lastGamepad = -1;
@@ -178,6 +153,9 @@ public class AndroidPlatformManager extends PlatformManager {
       final InputDevice device = this.lastGamepad != -1 ? InputDevice.getDevice(this.lastGamepad) : null;
 
       this.detectedGamepadType = switch(device != null ? device.getVendorId() : 0) {
+        // In native mode the Thor reports the printed letters directly.
+        // SWITCH would swap A/B and X/Y a second time.
+        case 0x2020 -> InputGamepadType.STANDARD; // AYN Odin Controller
         case 0x054c -> InputGamepadType.PLAYSTATION; // Sony
         case 0x057e -> InputGamepadType.SWITCH; // Nintendo
         default -> InputGamepadType.STANDARD;
@@ -347,7 +325,7 @@ public class AndroidPlatformManager extends PlatformManager {
             final AndroidWindow window = this.getWindow();
 
             if(window != null) {
-              this.setWindowInputClass(window, InputClass.KEYBOARD);
+              // Touch input should leave the physical button hints in place.
               window.events().onMouseMove(mouse.x(), mouse.y());
             }
           }
@@ -356,8 +334,6 @@ public class AndroidPlatformManager extends PlatformManager {
             final AndroidWindow window = this.getWindow();
 
             if(window != null) {
-              this.setWindowInputClass(window, InputClass.KEYBOARD);
-
               if(mouse.down()) {
                 window.events().onMousePress(mouse.button(), window.mods);
               } else {
@@ -551,61 +527,6 @@ public class AndroidPlatformManager extends PlatformManager {
       this.axisActionStates.clear();
     }
 
-    // Persist a face-cluster move/resize the overlay reported on the UI thread
-    final float[] pendingFaceLayout = AndroidInput.consumePendingFaceLayout();
-    if(pendingFaceLayout != null) {
-      CONFIG.setConfig(TOUCH_FACE_X_CONFIG.get(), pendingFaceLayout[0]);
-      CONFIG.setConfig(TOUCH_FACE_Y_CONFIG.get(), pendingFaceLayout[1]);
-      CONFIG.setConfig(TOUCH_FACE_SCALE_CONFIG.get(), pendingFaceLayout[2]);
-    }
-
-    final float[] pendingDpadLayout = AndroidInput.consumePendingDpadLayout();
-    if(pendingDpadLayout != null) {
-      CONFIG.setConfig(TOUCH_DPAD_X_CONFIG.get(), pendingDpadLayout[0]);
-      CONFIG.setConfig(TOUCH_DPAD_Y_CONFIG.get(), pendingDpadLayout[1]);
-      CONFIG.setConfig(TOUCH_DPAD_SCALE_CONFIG.get(), pendingDpadLayout[2]);
-    }
-
-    final float[] pendingStickLayout = AndroidInput.consumePendingStickLayout();
-    if(pendingStickLayout != null) {
-      CONFIG.setConfig(TOUCH_STICK_X_CONFIG.get(), pendingStickLayout[0]);
-      CONFIG.setConfig(TOUCH_STICK_Y_CONFIG.get(), pendingStickLayout[1]);
-    }
-
-    // A recreated activity builds a fresh overlay that starts at defaults —
-    // clear the change-detection sentinels so all three pushes re-fire for it.
-    final TouchControlsView overlayNow = AndroidInput.overlay;
-    if(overlayNow != this.lastOverlay) {
-      this.lastOverlay = overlayNow;
-      this.lastFaceButtonStyle = null;
-      this.lastMoveControl = null;
-      this.lastTouchOpacity = Float.NaN;
-      this.lastTouchFaceX = Float.NaN;
-      this.lastTouchFaceY = Float.NaN;
-      this.lastTouchFaceScale = Float.NaN;
-      this.lastTouchDpadX = Float.NaN;
-      this.lastTouchDpadY = Float.NaN;
-      this.lastTouchDpadScale = Float.NaN;
-      this.lastTouchStickX = Float.NaN;
-      this.lastTouchStickY = Float.NaN;
-      this.lastOrientation = null;
-    }
-
-    // Push the resolved button style to the touch overlay when it changes —
-    // gamepad_button_labels drives physical prompts and touch glyphs alike
-    final TouchFaceButtonStyle faceButtonStyle = switch(this.getGamepadType()) {
-      case PLAYSTATION -> TouchFaceButtonStyle.PLAYSTATION;
-      case SWITCH -> TouchFaceButtonStyle.SWITCH;
-      default -> TouchFaceButtonStyle.XBOX;
-    };
-    if(faceButtonStyle != this.lastFaceButtonStyle) {
-      this.lastFaceButtonStyle = faceButtonStyle;
-      final TouchControlsView overlay = AndroidInput.overlay;
-      if(overlay != null) {
-        overlay.post(() -> overlay.setFaceButtonStyle(faceButtonStyle));
-      }
-    }
-
     // Portrait and landscape each carry an independent set of graphics
     // settings — stashed under separate keys when the orientation flips.
     this.syncOrientationScopedConfigs();
@@ -624,11 +545,9 @@ public class AndroidPlatformManager extends PlatformManager {
         CONFIG.setConfig(LEGACY_WIDESCREEN_MODE_CONFIG.get(), SubmapWidescreenMode.FORCED_4_3);
       }
       CONFIG.getLocked(LEGACY_WIDESCREEN_MODE_CONFIG.get()).add("Android");
-      CONFIG.getLocked(TOUCH_CONTROLS_OPACITY_CONFIG.get()).add("Android");
     } else {
       CONFIG.getLocked(ALLOW_WIDESCREEN_CONFIG.get()).remove("Android");
       CONFIG.getLocked(LEGACY_WIDESCREEN_MODE_CONFIG.get()).remove("Android");
-      CONFIG.getLocked(TOUCH_CONTROLS_OPACITY_CONFIG.get()).remove("Android");
     }
 
     // Push the requested screen orientation when it changes
@@ -636,68 +555,6 @@ public class AndroidPlatformManager extends PlatformManager {
     if(orientation != this.lastOrientation) {
       this.lastOrientation = orientation;
       AndroidEnv.setOrientation(orientation);
-    }
-
-    // Push the movement-control mode (stick/d-pad/both) when it changes
-    final TouchMoveControl moveControl = CONFIG.getConfig(TOUCH_MOVE_CONTROL_CONFIG.get());
-    if(moveControl != this.lastMoveControl) {
-      this.lastMoveControl = moveControl;
-      final TouchControlsView overlay = AndroidInput.overlay;
-      if(overlay != null) {
-        overlay.post(() -> overlay.setMoveControl(moveControl));
-      }
-    }
-
-    // Push touch-control opacity to the overlay when it changes. Portrait is
-    // locked to fully opaque (its layout is fixed); landscape honours the
-    // configured value.
-    final float touchOpacity = Boolean.TRUE.equals(this.effectivePortrait) ? 1.0f : CONFIG.getConfig(TOUCH_CONTROLS_OPACITY_CONFIG.get());
-    if(touchOpacity != this.lastTouchOpacity) {
-      this.lastTouchOpacity = touchOpacity;
-      final TouchControlsView overlay = AndroidInput.overlay;
-      if(overlay != null) {
-        overlay.post(() -> overlay.setOpacity(touchOpacity));
-      }
-    }
-
-    // Push the face-cluster position/scale to the overlay when it changes
-    final float faceX = CONFIG.getConfig(TOUCH_FACE_X_CONFIG.get());
-    final float faceY = CONFIG.getConfig(TOUCH_FACE_Y_CONFIG.get());
-    final float faceScale = CONFIG.getConfig(TOUCH_FACE_SCALE_CONFIG.get());
-    if(faceX != this.lastTouchFaceX || faceY != this.lastTouchFaceY || faceScale != this.lastTouchFaceScale) {
-      this.lastTouchFaceX = faceX;
-      this.lastTouchFaceY = faceY;
-      this.lastTouchFaceScale = faceScale;
-      final TouchControlsView overlay = AndroidInput.overlay;
-      if(overlay != null) {
-        overlay.post(() -> overlay.setFaceLayout(faceX, faceY, faceScale));
-      }
-    }
-
-    // Push the d-pad position/scale to the overlay when it changes
-    final float dpadX = CONFIG.getConfig(TOUCH_DPAD_X_CONFIG.get());
-    final float dpadY = CONFIG.getConfig(TOUCH_DPAD_Y_CONFIG.get());
-    final float dpadScale = CONFIG.getConfig(TOUCH_DPAD_SCALE_CONFIG.get());
-    if(dpadX != this.lastTouchDpadX || dpadY != this.lastTouchDpadY || dpadScale != this.lastTouchDpadScale) {
-      this.lastTouchDpadX = dpadX;
-      this.lastTouchDpadY = dpadY;
-      this.lastTouchDpadScale = dpadScale;
-      final TouchControlsView overlay = AndroidInput.overlay;
-      if(overlay != null) {
-        overlay.post(() -> overlay.setDpadLayout(dpadX, dpadY, dpadScale));
-      }
-    }
-
-    // Push the stick home position to the overlay when it changes
-    final float stickX = CONFIG.getConfig(TOUCH_STICK_X_CONFIG.get());
-    final float stickY = CONFIG.getConfig(TOUCH_STICK_Y_CONFIG.get());
-    if(stickX != this.lastTouchStickX || stickY != this.lastTouchStickY) {
-      this.lastTouchStickX = stickX;
-      this.lastTouchStickY = stickY;
-      final TouchControlsView overlay = AndroidInput.overlay;
-      if(overlay != null) {
-        overlay.post(() -> overlay.setStickLayout(stickX, stickY));
-      }
     }
   }
 

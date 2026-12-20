@@ -7,7 +7,6 @@ import legend.core.platform.input.InputAxis;
 import legend.core.platform.input.InputButton;
 import legend.core.platform.input.InputKey;
 import legend.core.platform.input.InputMod;
-import legend.game.android.TouchControlsView;
 
 import javax.annotation.Nullable;
 import java.util.EnumMap;
@@ -27,7 +26,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 public final class AndroidInput {
   private AndroidInput() { }
 
-  /** Device id used for the on-screen touch gamepad. */
+  /** Device id used for the MenuNav virtual gamepad. */
   public static final int TOUCH_DEVICE_ID = -1;
 
   /** Events consumed by AndroidPlatformManager.tickInput(). */
@@ -47,71 +46,6 @@ public final class AndroidInput {
 
   static Event poll() {
     return queue.poll();
-  }
-
-  // ------------------------------------------------------------------
-  // Overlay show/hide hooks (set by TouchControlsView)
-  // ------------------------------------------------------------------
-
-  @Nullable
-  public static TouchControlsView overlay;
-
-  private static void notifyPhysicalGamepadInput() {
-    final TouchControlsView view = overlay;
-    if(view != null) {
-      view.onPhysicalGamepadInput();
-    }
-  }
-
-  /**
-   * Face-button cluster position/scale written by the overlay on the UI
-   * thread after a move/resize gesture; consumed on the game thread by
-   * AndroidPlatformManager.tickInput to persist it into config.
-   * [normalizedX, normalizedY, scale]
-   */
-  private static volatile float[] pendingFaceLayout;
-
-  public static void reportFaceLayout(final float normalizedX, final float normalizedY, final float scale) {
-    pendingFaceLayout = new float[] {normalizedX, normalizedY, scale};
-  }
-
-  @Nullable
-  public static float[] consumePendingFaceLayout() {
-    final float[] layout = pendingFaceLayout;
-    pendingFaceLayout = null;
-    return layout;
-  }
-
-  /**
-   * [normalizedX, normalizedY, scale]
-   */
-  private static volatile float[] pendingDpadLayout;
-
-  public static void reportDpadLayout(final float normalizedX, final float normalizedY, final float scale) {
-    pendingDpadLayout = new float[] {normalizedX, normalizedY, scale};
-  }
-
-  @Nullable
-  public static float[] consumePendingDpadLayout() {
-    final float[] layout = pendingDpadLayout;
-    pendingDpadLayout = null;
-    return layout;
-  }
-
-  /**
-   * [normalizedX, normalizedY]
-   */
-  private static volatile float[] pendingStickLayout;
-
-  public static void reportStickLayout(final float normalizedX, final float normalizedY) {
-    pendingStickLayout = new float[] {normalizedX, normalizedY};
-  }
-
-  @Nullable
-  public static float[] consumePendingStickLayout() {
-    final float[] layout = pendingStickLayout;
-    pendingStickLayout = null;
-    return layout;
   }
 
   // ------------------------------------------------------------------
@@ -148,16 +82,10 @@ public final class AndroidInput {
   }
 
   public static void gamepadButton(final int deviceId, final InputButton button, final boolean down) {
-    if(deviceId != TOUCH_DEVICE_ID) {
-      notifyPhysicalGamepadInput();
-    }
     queue.offer(new Event.Button(deviceId, button, down));
   }
 
   public static void gamepadAxis(final int deviceId, final InputAxis axis, final float value) {
-    if(deviceId != TOUCH_DEVICE_ID) {
-      notifyPhysicalGamepadInput();
-    }
     queue.offer(new Event.Axis(deviceId, axis, value));
   }
 

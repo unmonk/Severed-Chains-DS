@@ -285,6 +285,51 @@ def sequencedLeftovers = ~/(?<!JdkCompat)\.\s*(getFirst|getLast|removeFirst|remo
 // get/put overloads, keyed by staged path. A literal that stops matching
 // (upstream edit) fails the build so it can't silently regress.
 def sharedLiteralTransforms = [
+  'lod/iconturnorder/ShowIconTurnOrderConfig.java': [
+    'super (false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.GAMEPLAY)':
+      'super (true, ConfigStorageLocation.CAMPAIGN, ConfigCategory.GAMEPLAY)',
+  ],
+  'legend/game/combat/ui/BattleHud.java': [
+    '  public void renderActionMenu() {':
+      '''  public void renderActionMenu() {
+    // Read the route at draw time so disconnects and settings changes apply mid-turn.
+    this.battleMenu_800c6c34.y_08 = (short)(legend.game.android.PartyFeed.hidingBattleHud() ? 216 : 172);
+    this.battleMenu_800c6c34.highlightY_2a = (short)(this.battleMenu_800c6c34.y_08 - 22);''',
+    // Hide the upper-screen bottom battle status bar once the lower dashboard is showing party stats.
+    'if(this.hudVisible) {':
+      'if(this.hudVisible && !legend.game.android.PartyFeed.hidingBattleHud()) {',
+  ],
+  'legend/turnorder/TurnOrderMod.java': [
+    // The original visibility/config guard still owns the forecast. Never repeat prediction.
+    '      final float xOffset = RENDERER.getWidescreenOrthoOffsetX();':
+      '''      if(legend.game.android.PartyFeed.connected()) {
+        legend.game.android.BuiltInTurnMirror.capture(this.sortedBents, turn -> isTargeted(battle, turn));
+        if(legend.game.android.PartyFeed.hideTextTurns()) return;
+      }
+      final float xOffset = RENDERER.getWidescreenOrthoOffsetX();''',
+  ],
+  'lod/iconturnorder/IconTurnOrder.java': [
+    // Capture the mod's resolved art and actual draw decisions, including all four targeting paths.
+    'private Texture turnOrderTexture;':
+      'private Texture turnOrderTexture;\n  private final legend.game.android.IconTurnMirror mirror = new legend.game.android.IconTurnMirror();',
+    'this.turnOrderTexture.data(0, 120 * index,':
+      'this.mirror.art(index, path);\n      this.turnOrderTexture.data(0, 120 * index,',
+    'this.turnOrderTransforms.transfer.set(':
+      'this.mirror.add(searchIndex, this.sortedBents.get(bentIndex));\n            this.turnOrderTransforms.transfer.set(',
+    'renderText("!",':
+      'this.mirror.forced();\n              if(this.mirror.drawPrimary()) renderText("!",',
+    // Guard only submissions. The mod still computes every turn and tests every target.
+    'RENDERER\n              .queueOrthoModel(this.turnOrderOverlay,':
+      'if(this.mirror.drawPrimary()) RENDERER\n              .queueOrthoModel(this.turnOrderOverlay,',
+    'RENDERER\n                      .queueOrthoModel(this.turnOrderOverlay,':
+      'if(this.mirror.drawPrimary()) RENDERER\n                      .queueOrthoModel(this.turnOrderOverlay,',
+    'RENDERER\n                      .queueOrthoModel(RENDERER.opaqueQuad,':
+      'if(this.mirror.drawPrimary()) RENDERER\n                      .queueOrthoModel(RENDERER.opaqueQuad,',
+    '.queueOrthoModel(RENDERER.opaqueQuad, this.selectedTurnOrderTransforms, QueuedModelStandard.class);':
+      '.queueOrthoModel(RENDERER.opaqueQuad, this.selectedTurnOrderTransforms, QueuedModelStandard.class);\n                    this.mirror.targeted();',
+    'this.drawTurnOrder();':
+      'this.mirror.begin();\n      this.drawTurnOrder();\n      this.mirror.finish();',
+  ],
   'legend/game/scripting/ScriptState.java': [
     // String.repeat is Java 11 — absent from ART before API 33.
     '''LOGGER.error("  %s", "~".repeat(split[i].length()));''':
@@ -392,7 +437,18 @@ def sharedLiteralTransforms = [
     'vsyncMode_8007a3b8 = 2;':
     'vsyncMode_8007a3b8 = Math.max(2, legend.game.android.FrameCap.minVsync());',
   ],
+  'lod/stardustindicator/StardustTrackerScreen.java': [
+    'private static final int FLAG_BASE = 0x1c3;':
+      '''private static final int FLAG_BASE = 0x1c3;
+
+  public static String dashboardEntry(final int index) { return ENTRIES[index]; }
+  public static int dashboardCount() { return ENTRIES.length; }
+  public static boolean dashboardFound(final int index) { return gameState_800babc8.scriptFlags2_bc.get(FLAG_BASE + index); }''',
+  ],
   'legend/game/submap/SMap.java': [
+    'private final CollisionGeometry collisionGeometry_800cbe08 = new CollisionGeometry(this);':
+      '''private final CollisionGeometry collisionGeometry_800cbe08 = new CollisionGeometry(this);
+  public CollisionGeometry dashboardCollision() { return this.collisionGeometry_800cbe08; }''',
     'vsyncMode_8007a3b8 = 1;':
     'vsyncMode_8007a3b8 = Math.max(1, legend.game.android.FrameCap.minVsync());',
     // Loader swallows file failures into null results — a missing
@@ -727,10 +783,12 @@ import java.awt.image.BufferedImage;
     'private final Path dir = legend.game.android.AndroidEnv.savesPath();',
   ],
   'legend/game/modding/coremod/CoreMod.java': [
+    '  public static void registerConfig(final ConfigRegistryEvent event) {':
+      '  public static void syncSecondScreen(final legend.game.modding.events.config.ConfigLoadedEvent event) {\n    if(event.storageLocation == ConfigStorageLocation.GLOBAL && event.configCollection == legend.core.GameEngine.CONFIG) {\n      legend.game.android.AndroidEnv.setSecondScreen(event.configCollection.getConfig(SECOND_SCREEN_CONFIG.get()));\n    }\n  }\n\n  @EventListener\n  public static void registerConfig(final ConfigRegistryEvent event) {',
     // Options > Save location — Android-only storage picker, available in
     // both the title-menu and in-game Options screens.
     '  public static final RegistryDelegate<MonitorConfigEntry> MONITOR_CONFIG = CONFIG_REGISTRAR.register("monitor", MonitorConfigEntry::new);':
-      '  public static final RegistryDelegate<MonitorConfigEntry> MONITOR_CONFIG = CONFIG_REGISTRAR.register("monitor", MonitorConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.SaveLocationConfigEntry> SAVE_LOCATION_CONFIG = CONFIG_REGISTRAR.register("save_location", legend.game.android.SaveLocationConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.GameDataConfigEntry> GAME_DATA_LOCATION_CONFIG = CONFIG_REGISTRAR.register("game_data_location", legend.game.android.GameDataConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.DynamicResolutionConfigEntry> DYNAMIC_RESOLUTION_CONFIG = CONFIG_REGISTRAR.register("dynamic_resolution", legend.game.android.DynamicResolutionConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.RendererConfigEntry> RENDERER_BACKEND_CONFIG = CONFIG_REGISTRAR.register("renderer_backend", legend.game.android.RendererConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.FrameRateCapConfigEntry> FRAME_RATE_CAP_CONFIG = CONFIG_REGISTRAR.register("fps_cap", legend.game.android.FrameRateCapConfigEntry::new);',
+      '  public static final RegistryDelegate<MonitorConfigEntry> MONITOR_CONFIG = CONFIG_REGISTRAR.register("monitor", MonitorConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.SecondScreenConfigEntry> SECOND_SCREEN_CONFIG = CONFIG_REGISTRAR.register("second_screen", legend.game.android.SecondScreenConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.SaveLocationConfigEntry> SAVE_LOCATION_CONFIG = CONFIG_REGISTRAR.register("save_location", legend.game.android.SaveLocationConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.GameDataConfigEntry> GAME_DATA_LOCATION_CONFIG = CONFIG_REGISTRAR.register("game_data_location", legend.game.android.GameDataConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.DynamicResolutionConfigEntry> DYNAMIC_RESOLUTION_CONFIG = CONFIG_REGISTRAR.register("dynamic_resolution", legend.game.android.DynamicResolutionConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.RendererConfigEntry> RENDERER_BACKEND_CONFIG = CONFIG_REGISTRAR.register("renderer_backend", legend.game.android.RendererConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.FrameRateCapConfigEntry> FRAME_RATE_CAP_CONFIG = CONFIG_REGISTRAR.register("fps_cap", legend.game.android.FrameRateCapConfigEntry::new);',
   ],
   'legend/game/saves/ConfigPresetManager.java': [
     'Files.createDirectories(path.toAbsolutePath().getParent());':
@@ -763,11 +821,22 @@ import java.awt.image.BufferedImage;
     '''      case R_32_UINT -> GL_R32UI;
       case DEPTH_COMPONENT -> org.lwjgl.opengles.GLES32.GL_DEPTH_COMPONENT32F;''',
   ],
+  // Keep old settings readable, but hide controls for the removed overlay.
   'legend/game/modding/coremod/config/TouchControlsOpacityConfigEntry.java': [
-    // 65% by default — the touch overlay fights the 240p artwork at full
-    // opacity on phone-sized screens.
-    'super(1.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.CONTROLS, TouchControlsOpacityConfigEntry::serializer, data -> deserializer(data, 1.0f));':
-    'super(0.65f, ConfigStorageLocation.GLOBAL, ConfigCategory.CONTROLS, TouchControlsOpacityConfigEntry::serializer, data -> deserializer(data, 0.65f));',
+    'public boolean hasHelp() {': '''public boolean hasEditControl() {
+    return false;
+  }
+
+  @Override
+  public boolean hasHelp() {''',
+  ],
+  'legend/game/modding/coremod/config/TouchMoveControlConfigEntry.java': [
+    'public boolean hasHelp() {': '''public boolean hasEditControl() {
+    return false;
+  }
+
+  @Override
+  public boolean hasHelp() {''',
   ],
   'legend/core/GameEngine.java': [
     'Files.createDirectories(Path.of("saves"));':
@@ -806,9 +875,26 @@ import java.awt.image.BufferedImage;
         legend.game.android.JdkCompat.sleepNanos(50_000_000L);
       }
     }''',
-    // The branding noslop is a wordmark (~2.9:1); a 16px square would squash it.
-    '    transforms.scaling(16.0f, 16.0f, 1.0f);\n    transforms.transfer.set(301.0f, 221.0f, 29.0f);':
-    '    transforms.scaling(46.0f, 16.0f, 1.0f);\n    transforms.transfer.set(271.0f, 221.0f, 29.0f);',
+    // The Thor splash uses only the loading eye and progress text.
+    '''  private static Texture noSlopTexture;''': '    // Thor omits the splash badge field.',
+    '''    if(noSlopTexture != null) {
+      noSlopTexture.delete();
+      noSlopTexture = null;
+    }''': '    // Thor omits the splash badge cleanup.',
+    '''    noSlopTexture = Texture.png("No slop", Path.of("gfx", "textures", "noslop.png"));''': '    // Thor omits the splash badge load.',
+    '''    transforms.scaling(16.0f, 16.0f, 1.0f);
+    transforms.transfer.set(301.0f, 221.0f, 29.0f);
+
+    RENDERER.queueOrthoModel(texturedObj, transforms, QueuedModelStandard.class)
+      .translucency(Translucency.HALF_B_PLUS_HALF_F)
+      .texture(noSlopTexture)
+      .useTextureAlpha()
+      .alpha(eyeFade)
+    ;
+
+    final String fuckAi = I18n.translate("unpacker.made_by_humans");
+    final float width = DEFAULT_FONT.textWidth(fuckAi) * FONT.getSize();
+    renderText(fuckAi, 298.0f - width / 2.0f, 224.0f, FONT, (model, shadow) -> model.alpha(eyeFade).translucency(Translucency.HALF_B_PLUS_HALF_F));''': '    // Thor omits the splash badge draw.',
   ],
   'legend/core/platform/PlatformManager.java': [
     // The ms-floored Thread.sleep here both truncates the nanos budget and
@@ -976,12 +1062,17 @@ import java.awt.image.BufferedImage;
   'legend/game/title/Ttle.java': [
     'vsyncMode_8007a3b8 = 2;':
     'vsyncMode_8007a3b8 = Math.max(2, legend.game.android.FrameCap.minVsync());',
+    '      .texture(this.trademarkTex);':
+    '''      .texture(this.trademarkTex);
+
+    renderText("DS", 346.0f, 105.0f, DS_FONT, (model, shadow) -> model.alpha(this.logoFadeInAmount).translucency(Translucency.HALF_B_PLUS_HALF_F));''',
     // The copyright strip ships as a low-res baked TIM; give it the same
     // native-res font treatment as the rest of the text with its own font
     // file (generated by :generateCopyrightFont from the OFL
     // TTF in tools/fontgen) recreating the original typeface.
     '  private VramTexture[] copyrightPalettes;':
       '''  private VramTexture[] copyrightPalettes;
+  private static final FontOptions DS_FONT = new FontOptions().colour(TextColour.GOLD).size(1.25f).horizontalAlign(HorizontalAlign.CENTRE);
   private static final legend.core.font.Font TITLE_COPYRIGHT_FONT = legend.core.GameEngine.FONTS.get(Path.of("gfx/fonts/copyright/copyright.json"));
   private static final FontOptions TITLE_COPYRIGHT_FONT_OPTIONS = new FontOptions().colour(TextColour.WHITE).noShadow().size(0.6f).horizontalAlign(HorizontalAlign.CENTRE);
   private static final String TITLE_COPYRIGHT_TEXT = "Legend of Dragoon is a trademark of Sony Computer Entertainment America Inc.\\n\\u00a9 2000 Sony Computer Entertainment Inc.";''',
@@ -1033,7 +1124,8 @@ tasks.register('patchStagedSources', Sync) {
         return
       }
 
-      final String rel = root.toPath().relativize(f.toPath()).toString()
+      // Transform keys use forward slashes on every host.
+      final String rel = root.toPath().relativize(f.toPath()).toString().replace(File.separatorChar, '/' as char)
       String text = f.getText('UTF-8')
       final String original = text
 
@@ -1312,6 +1404,8 @@ lod_core.config.game_data_location.INTERNAL=Internal app storage
 lod_core.config.game_data_location.SD_CARD=SD card
 lod_core.config.dynamic_resolution.label=Dynamic resolution
 lod_core.config.dynamic_resolution.help=Automatically lowers the internal render resolution when the GPU can't keep up, and raises it again when there's headroom. The Resolution setting is the maximum.
+lod_core.config.second_screen.label=Second screen
+lod_core.config.second_screen.help=Show live party stats on a secondary display. Turn off to release the display.
 lod_core.config.renderer_backend.label=Renderer backend
 lod_core.config.renderer_backend.help=Graphics backend. The system OpenGL ES driver is used by default; Vulkan routes GLES through ANGLE and may fix rendering glitches on some GPUs, but adds translation overhead. Applies on next launch.
 lod_core.config.renderer_backend.AUTO=Automatic
@@ -1353,6 +1447,9 @@ lod_core.config.fps_cap.FPS_30=30 fps'''
     }
     if(!lang.text.contains('lod_core.config.game_data_location.SD_CARD=')) {
       throw new GradleException('Game data location lang labels missing: upstream en.lang changed; update packageSharedClasses')
+    }
+    if(!lang.text.contains('lod_core.config.second_screen.label=')) {
+      throw new GradleException('Second screen label missing: upstream en.lang changed; update packageSharedClasses')
     }
     if(!lang.text.contains('lod_core.config.renderer_backend.VULKAN=')) {
       throw new GradleException('Renderer backend lang labels missing: upstream en.lang changed; update packageSharedClasses')
@@ -1591,24 +1688,11 @@ tasks.register('stageAssets', Copy) {
   from(rootProject.layout.buildDirectory.dir('generated-gfx')) {
     into 'gfx'
   }
-  // Android fork branding: upstream's "no slop" badge slot carries the
-  // Devin logo instead (see GameEngine for the widened quad).
-  from('branding/noslop.png') {
-    into 'gfx/textures'
-  }
   from(patchedShaders) {
     into 'gfx/shaders'
   }
   from('../lang') {
     into 'lang'
-    filesMatching('unpacker.en.lang') {
-      filter { line ->
-        if(line.startsWith('unpacker.made_by_humans=')) {
-          return 'unpacker.made_by_humans=Android port\\nbuilt with'
-        }
-        return line
-      }
-    }
   }
   // Unpacker patch data (replacements, scripts, libs) read via Path.of
   from('../patches') {
@@ -1634,11 +1718,9 @@ tasks.register('stageAssets', Copy) {
   }
   into layout.buildDirectory.dir('generated/assets')
   doLast {
+    // Copy retains the old Android badge on incremental builds.
+    java.nio.file.Files.deleteIfExists(new File(destinationDir, 'gfx/textures/noslop.png').toPath())
     checkLog4jConfig(new File(destinationDir, 'log4j2.xml'))
-    final File lang = new File(destinationDir, 'lang/unpacker.en.lang')
-    if(!lang.text.contains('built with')) {
-      throw new GradleException('unpacker.en.lang no longer contains the made_by_humans key; update the staging transform')
-    }
   }
 }
 

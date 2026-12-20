@@ -49,7 +49,7 @@ public class AndroidWindow extends Window {
   /** Currently-held mods */
   final Set<InputMod> mods = EnumSet.noneOf(InputMod.class);
   /** The last way the user interacted with this window */
-  InputClass currentInputClass = InputClass.KEYBOARD;
+  InputClass currentInputClass = InputClass.GAMEPAD;
 
   public AndroidWindow(final AndroidPlatformManager manager) {
     this.manager = manager;
@@ -480,6 +480,7 @@ public class AndroidWindow extends Window {
     AndroidEnv.glBackendOk();
     legend.game.android.GlesCompat.glInitOk();
     this.events().onDraw();
+    legend.game.android.LiveParty.tick();
     legend.game.android.PerfLog.phase(swapNs, System.nanoTime() - swapStart - swapNs);
     this.manager.clearPressed();
   }
