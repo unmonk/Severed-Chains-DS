@@ -25,9 +25,17 @@ public final class DebugGl {
   }
 
   private static int suppressedAdrenoDraws;
+  private static int namespaceFallbacks;
 
   /** Called from native code on the GL thread. */
   public static void onMessage(final int source, final int type, final int id, final int severity, final String message) {
+    // Keep driver fallback counts in logcat without flooding the in-game overlay.
+    if(id == 0x7fff_ffff && "Namespace collision detected, using slow path".equals(message.trim())) {
+      final int count = ++namespaceFallbacks;
+      if(count == 1 || count % 100 == 0) android.util.Log.w("SC-GL", message + " (count " + count + ")");
+      return;
+    }
+
     // Adreno reports glDrawArrays/glDrawElements with fewer than 3 vertices as a
     // HIGH-severity vendor diagnostic (id 0x7fffffff). That's a legal no-op draw
     // — upstream model data legitimately produces degenerate parts (e.g.

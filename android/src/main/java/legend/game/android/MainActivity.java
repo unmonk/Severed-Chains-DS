@@ -38,10 +38,10 @@ public final class MainActivity extends Activity {
 
   private SurfaceView surfaceView;
   private FrameLayout gameRoot;
-  private TouchControlsView touchControls;
   private PerfOverlayView perfOverlay;
   private SetupView setupView;
   private boolean gameUi;
+  private SecondaryDisplayController secondScreen;
   private int mousePointerId = -1;
   private final int[] viewLoc = new int[2];
 
@@ -91,6 +91,7 @@ public final class MainActivity extends Activity {
       this.getWindow().setNavigationBarContrastEnforced(false);
     }
 
+    this.secondScreen = new SecondaryDisplayController(this);
     AndroidEnv.init(this);
     AndroidEnv.setActivity(this);
 
@@ -291,7 +292,6 @@ public final class MainActivity extends Activity {
     this.gameUi = true;
 
     this.surfaceView = new SurfaceView(this);
-    this.touchControls = new TouchControlsView(this);
     this.perfOverlay = new PerfOverlayView(this);
     // Virtual a11y nodes mirroring the engine-drawn text (menus/dialogue)
     GameInspector.attach(this.surfaceView, GameInspector::injectTap);
@@ -308,7 +308,6 @@ public final class MainActivity extends Activity {
       new int[] {0xff151210, 0xff302a24}));
     root.addView(this.surfaceView, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
     root.addView(imeView, new FrameLayout.LayoutParams(1, 1));
-    root.addView(this.touchControls, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
     root.addView(this.perfOverlay, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
     this.setContentView(root);
     this.applySurfaceLayout();
@@ -335,8 +334,7 @@ public final class MainActivity extends Activity {
     });
   }
 
-  /** In portrait the game surface is a 4:3 band across the top of the screen;
-   *  the touch controls own the space below it. Landscape keeps fullscreen. */
+  /** In portrait the game surface is a 4:3 band across the top of the screen. Landscape keeps fullscreen. */
   private void applySurfaceLayout() {
     if(this.surfaceView == null) {
       return;
@@ -413,16 +411,10 @@ public final class MainActivity extends Activity {
       return super.dispatchTouchEvent(event);
     }
 
-    // Events arrive in window coordinates but hit-testing and the mouse path
-    // both expect view-local space — translate for the portrait top margin
-    this.touchControls.getLocationInWindow(this.viewLoc);
+    this.surfaceView.getLocationInWindow(this.viewLoc);
     event.offsetLocation(-this.viewLoc[0], -this.viewLoc[1]);
 
     try {
-      if(this.touchControls.handleTouch(event)) {
-        return true;
-      }
-
       this.handleMouseTouch(event);
       return true;
     } finally {
@@ -500,6 +492,22 @@ public final class MainActivity extends Activity {
     }
   }
 
+  void setSecondScreen(final boolean enabled) {
+    this.secondScreen.setEnabled(enabled);
+  }
+
+  @Override
+  protected void onStart() {
+    super.onStart();
+    this.secondScreen.start();
+  }
+
+  @Override
+  protected void onStop() {
+    this.secondScreen.stop();
+    super.onStop();
+  }
+
   @Override
   protected void onPause() {
     super.onPause();
@@ -509,6 +517,7 @@ public final class MainActivity extends Activity {
   @Override
   protected void onResume() {
     super.onResume();
+    this.secondScreen.refresh();
     AL10.resumeAll();
   }
 
