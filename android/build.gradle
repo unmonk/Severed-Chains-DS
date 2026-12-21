@@ -1807,3 +1807,15 @@ tasks.register('checkApiSurface', JavaExec) {
 tasks.named('check').configure {
   dependsOn 'checkApiSurface'
 }
+
+// Keep AGP output metadata intact and give each distributable the launcher name.
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+  def suffix = variant.name.capitalize()
+  def exportApk = tasks.register("export${suffix}Apk", Copy) {
+    from(variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.APK.INSTANCE))
+    include '*.apk'
+    rename { 'Severed Chains DS.apk' }
+    into layout.buildDirectory.dir("dist/${variant.name}")
+  }
+  tasks.matching { it.name == "assemble${suffix}" }.configureEach { finalizedBy(exportApk) }
+}

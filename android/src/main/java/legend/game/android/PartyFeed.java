@@ -20,6 +20,34 @@ public final class PartyFeed implements View.OnAttachStateChangeListener, Runnab
   private final Handler ui = new Handler(Looper.getMainLooper());
   private final PartyDashboard view;
   private volatile PartyDashboard.Snapshot latest;
+  record Use(PartyDashboard.Snapshot snapshot, String item, String target) {}
+  private final java.util.concurrent.atomic.AtomicReference<Use> pending = new java.util.concurrent.atomic.AtomicReference<>();
+
+  static boolean requestUse(final PartyDashboard view, final Use use) {
+    final PartyFeed feed = active;
+    return feed != null && feed.view == view && feed.pending.compareAndSet(null, use);
+  }
+
+  static void processUse(final Object session, final java.util.function.Function<Use, String> apply) {
+    final PartyFeed feed = active;
+    if(feed == null) return;
+    final Use use = feed.pending.getAndSet(null);
+    if(use == null) return;
+    String result = "Items unavailable during transitions";
+    if(!feed.cached && session != null && session == feed.session && use.snapshot() == feed.latest && feed.view.inventoryOpen()) {
+      try {
+        result = apply.apply(use);
+        feed.nextSample = 0;
+      } catch(final RuntimeException ex) {
+        Log.w("SC-Party", "Item use failed", ex);
+        result = "Item use failed";
+      }
+    }
+    final String message = result;
+    feed.ui.post(() -> {
+      if(active == feed) feed.view.itemResult(message);
+    });
+  }
   // Accessed only by the game thread.
   private PartyDashboard.Member[] previous;
   private PartyDashboard.Enemy[] previousEnemies = NO_ENEMIES;
@@ -49,6 +77,11 @@ public final class PartyFeed implements View.OnAttachStateChangeListener, Runnab
   @Override public void onViewDetachedFromWindow(final View view) {
     if(active == this) active = null;
     this.ui.removeCallbacks(this);
+  }
+
+  static boolean inventoryOpen() {
+    final PartyFeed feed = active;
+    return feed != null && feed.view.inventoryOpen();
   }
 
   static boolean mapOpen() {
