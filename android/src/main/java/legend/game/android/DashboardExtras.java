@@ -27,6 +27,31 @@ final class DashboardExtras {
   private static long collected;
   private static List<Star> checklist;
 
+  static List<Supply> inventory() {
+    if(!PartyFeed.inventoryOpen()) return List.of();
+    final var bag = gameState_800babc8.items_2e9;
+    final LinkedHashMap<String, Supply> items = new LinkedHashMap<>();
+    for(int i = 0; i < bag.getSize(); i++) {
+      final var stack = bag.get(i);
+      if(stack == null || stack.isEmpty()) continue;
+      final String id = stack.getRegistryId().toString();
+      final Supply prior = items.get(id);
+      final boolean field = stack.canBeUsed(legend.game.inventory.Item.UsageLocation.MENU);
+      final boolean battle = stack.canBeUsed(legend.game.inventory.Item.UsageLocation.BATTLE);
+      final String description = I18n.translate(battle && !field ? stack.getBattleDescriptionTranslationKey() : stack.getDescriptionTranslationKey());
+      items.put(id, new Supply(id, I18n.translate(stack.getNameTranslationKey()), description.replace('\n', ' '),
+        stack.getSize() + (prior == null ? 0 : prior.count()), field, battle, stack.canTarget(legend.game.inventory.Item.TargetType.ALL)));
+    }
+    return List.copyOf(items.values());
+  }
+
+  static Progress progress(final CharacterData2c character) {
+    final boolean max = character.level_12 >= legend.core.GameEngine.CONFIG.getConfig(legend.lodmod.LodConfig.MAX_LEVEL.get());
+    final boolean maxD = !character.hasDragoon() || character.dlevel_13 >= legend.core.GameEngine.CONFIG.getConfig(legend.lodmod.LodConfig.MAX_DRAGOON_LEVEL.get());
+    return new Progress(character.xp_00, max ? 0 : character.getXpToNextLevel(),
+      character.dlevelXp_0e, maxD ? 0 : character.getDxpToNextLevel());
+  }
+
   static List<Star> stars() {
     final int count = StardustTrackerScreen.dashboardCount();
     long mask = 0;

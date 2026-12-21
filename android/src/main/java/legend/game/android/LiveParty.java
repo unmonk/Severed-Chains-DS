@@ -67,6 +67,7 @@ public final class LiveParty {
 
   public static void tick() {
     if(!PartyFeed.connected()) return;
+    PartyFeed.processUse(gameState_800babc8, FieldUse::apply);
     if(gameState_800babc8 == null || currentEngineState_8004dd04 instanceof legend.game.title.Ttle
       || currentEngineState_8004dd04 instanceof legend.game.title.GameOver) {
       lastLocation = "";
@@ -166,7 +167,15 @@ public final class LiveParty {
       }
       final String status = enemyStatus(monster.status_0e, monster.damageReductionFlags_6e);
       final String icon = monster.charId_272 >= 0 ? "monster/" + monster.charId_272 + ".png" : null;
-      list.add(new PartyDashboard.Enemy(name, hp, maxHp, elemName, elemColor, weakName, weakColor, status, icon));
+      final var rewards = monster.combatant_144;
+      final java.util.StringJoiner drops = new java.util.StringJoiner(", ");
+      if(rewards != null) {
+        for(final var drop : rewards.drops) {
+          if(drop.item() != null && drop.chance() > 0) drops.add(I18n.translate(drop.item().getNameTranslationKey()) + " " + drop.chance() + "%");
+        }
+      }
+      list.add(new PartyDashboard.Enemy(name, hp, maxHp, elemName, elemColor, weakName, weakColor, status, icon,
+        rewards == null ? -1 : rewards.xp_194, rewards == null ? -1 : rewards.gold_196, drops.toString()));
     }
     return list.isEmpty() ? NO_ENEMIES : list.toArray(new PartyDashboard.Enemy[0]);
   }
@@ -331,7 +340,7 @@ public final class LiveParty {
     if(location.isEmpty()) location = chapter;
     return new PartyDashboard.Info(location, chapter, gameState_800babc8.gold_94, gameState_800babc8.stardust_9c,
       DashboardExtras.stars(), scene == 1 && currentEngineState_8004dd04 instanceof SMap field
-        ? DashboardExtras.room(field, submapId_800bd808, submapCut_80052c30) : null);
+        ? DashboardExtras.room(field, submapId_800bd808, submapCut_80052c30) : null, DashboardExtras.inventory());
   }
 
   private static String index(final String[] names, final int idx) {
@@ -357,7 +366,7 @@ public final class LiveParty {
       mp == null ? 0 : DashboardVitals.current(mp, maxMp), maxMp,
       sp == null ? 0 : DashboardVitals.current(sp, maxSp), maxSp,
       status, dragoon, elementColor(character, player), portrait(character),
-      new PartyDashboard.Details(character.template.getRegistryId().toString(), addition(character, player), equipment(character), effects, DashboardExtras.compare(character)), acting);
+      new PartyDashboard.Details(character.template.getRegistryId().toString(), addition(character, player), equipment(character), effects, DashboardExtras.compare(character), DashboardExtras.progress(character)), acting);
   }
 
   private static PartyDashboard.Mastery addition(final CharacterData2c character, final PlayerBattleEntity player) {

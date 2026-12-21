@@ -1,6 +1,6 @@
 # Severed Chains DS
 
-**A dual-screen Android port of [Severed Chains](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains) for the AYN Thor.** Play *The Legend of Dragoon* on the upper screen with the built-in controller. Use the lower touchscreen to check turn order, inspect your party, track Stardust and explore connected rooms.
+**A dual-screen Android port of [Severed Chains](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains) for the AYN Thor.** Play *The Legend of Dragoon* on the upper screen with the built-in controller. Use the lower touchscreen to check turn order, use items, look up enemy drops, track XP and Stardust, and explore connected rooms.
 
 ![Severed Chains DS title screen on the AYN Thor](docs/screenshots/thor-ds-title.png)
 
@@ -9,7 +9,7 @@
 
 ## Getting started
 
-1. Install the Android APK from [Severed Chains DS releases](https://github.com/unmonk/Severed-Chains-DS/releases) when available, or build it locally with `./gradlew :android:assembleDebug`. The debug APK is in `android/build/outputs/apk/debug/`.
+1. Install the Android APK from [Severed Chains DS releases](https://github.com/unmonk/Severed-Chains-DS/releases) when available, or build it locally with `./gradlew :android:assembleDebug`. The debug APK is in `android/build/dist/debug/Severed Chains DS.apk`.
 2. Follow the first-launch setup to add your own *The Legend of Dragoon* disc images (ISO or BIN). The app extracts game data locally. Disc images are not included.
 3. Turn on both Thor displays. In the game, open **Options → Graphics → Second screen** and enable it. This setting is off by default. Restart the game if the dashboard hasn't appeared.
 4. Start or load a campaign. The dashboard fills in when the game has party data. Tap the **gear** on the lower screen to choose which information appears on each display.
@@ -29,6 +29,27 @@ The APK requires Android 8.0 or newer and a 64-bit ARM or x86 device. The DS lay
 - **Choose where battle information appears** using **Turn Order Display** and **Upper Battle Status Bar** in dashboard settings. Hiding the upper status bar moves the command icons down. Opening a character sheet restores the upper battle HUD while the party rows are covered.
 
 During short transitions the dashboard keeps the last party snapshot for up to five seconds. It clears the turn marker, enemy list and forecast immediately.
+
+### Inventory and field items
+
+| Inventory shortcuts | Choosing a target |
+| --- | --- |
+| ![Items sorted into All, Field, Battle and Pinned tabs with quantities and effects](docs/screenshots/thor-inventory.png) | ![Sun Rhapsody target selection showing Dart at zero MP and Meru and Kongol at full MP](docs/screenshots/thor-use.png) |
+
+Tap **Items** below the party rows or turn order. Check the box beside an item to add it to **Pinned**. Use **Field** or **Battle** to see where each item works.
+
+During exploration, tap an item's **name** to see who can use it. Check HP, MP and SP before tapping a character. **Tapping a target uses one item immediately.** For group items, confirm the whole party. **Cancel** returns to the list without using anything. In combat, use the main battle menu to spend a turn on an item.
+
+### Bestiary and XP Tracker
+
+| Enemy rewards | Party experience |
+| --- | --- |
+| ![Puck in the Forbidden Land awards 90 XP and 36 gold with a 2% chance to drop a Dancer's Ring](docs/screenshots/thor-loot.png) | ![Kongol needs 887 XP for his next level and has reached the maximum Dragoon level](docs/screenshots/thor-progress.png) |
+
+- **Bestiary** records enemies you encounter while the dashboard is connected. Each entry shows the last area, maximum HP, element, weakness, XP, gold and item drop chances. If you see **Encounter again for rewards**, fight that enemy again to update the entry.
+- **XP Tracker** shows each active character's regular and Dragoon levels. The bars compare total XP with the next threshold. Read **to next** for the exact amount still needed. **MAX** marks a completed level track.
+
+Tap **Party** to return to the dashboard. Item pins and Bestiary entries are stored locally and shared across campaigns.
 
 ### Equipment and Stardust
 

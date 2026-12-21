@@ -31,11 +31,13 @@ public final class PartyDashboard extends View {
   public record Room(Floor current, Point player, List<Floor> visited) {}
   public record Gear(String name, String description, List<Integer> stats) {}
   public record Comparison(int slot, Gear equipped, List<Gear> options) {}
-  public record Info(String location, String chapter, int gold, int stardust, List<Star> stars, Room room) {}
+  public record Progress(int xp, int next, int dxp, int nextD) {}
+  public record Supply(String id, String name, String description, int count, boolean field, boolean battle, boolean all) {}
+  public record Info(String location, String chapter, int gold, int stardust, List<Star> stars, Room room, List<Supply> supplies) {}
 
   public record Mastery(String name, int level, int max, int xp, int target, boolean complete,
                         int hits, int sp, int damage) {}
-  public record Details(String id, Mastery addition, List<String> gear, List<String> effects, Comparison comparison) {}
+  public record Details(String id, Mastery addition, List<String> gear, List<String> effects, Comparison comparison, Progress progress) {}
 
   public record Member(String name, int level, int dLevel, int hp, int maxHp, int mp, int maxMp,
                        int sp, int maxSp, String status, boolean dragoon, int elementColor,
@@ -52,7 +54,7 @@ public final class PartyDashboard extends View {
   }
 
   public record Enemy(String name, int hp, int maxHp, String element, int elementColor,
-                      String weakTo, int weakColor, String status, String icon) {}
+                      String weakTo, int weakColor, String status, String icon, int xp, int gold, String loot) {}
 
   public record Turn(String name, boolean enemy, String icon, boolean forced, boolean targeted) {
     public Turn(final String name, final boolean enemy) {
@@ -171,6 +173,26 @@ public final class PartyDashboard extends View {
   private volatile String inspected;
   private int effectsPage;
   private volatile int gearSlot = -1;
+  private enum Tool { PARTY, ITEMS, BESTIARY, XP }
+  private volatile Tool tool = Tool.PARTY;
+  private final FieldJournal journal;
+  private int filter;
+  private Supply selectedSupply;
+  private boolean usingItem;
+  private String itemMessage = "";
+
+  void itemResult(final String message) {
+    this.usingItem = false;
+    this.selectedSupply = null;
+    this.itemMessage = message;
+    this.invalidate();
+  }
+  private final List<Supply> visibleItems = new java.util.ArrayList<>();
+  private final RectF shortcuts = new RectF();
+  private static final String[] FILTERS = {"ALL", "FIELD", "BATTLE", "PINNED"};
+
+  boolean inventoryOpen() { return this.tool == Tool.ITEMS; }
+
   private volatile boolean starsOpen;
   private boolean missingOnly;
   private boolean atlas;
@@ -207,7 +229,7 @@ public final class PartyDashboard extends View {
   }
 
   boolean coversParty() {
-    return this.starsOpen || this.inspected != null || this.settingsOpen || this.showingMap;
+    return this.tool != Tool.PARTY || this.starsOpen || this.inspected != null || this.settingsOpen || this.showingMap;
   }
   private boolean lastWorldMap;
 
@@ -224,6 +246,7 @@ public final class PartyDashboard extends View {
 
   public PartyDashboard(final Context context) {
     super(context);
+    this.journal = new FieldJournal(context);
     DashboardPrefs.load(context);
     this.setBackgroundColor(BG_DARK);
     for(int i = 0; i < this.settingRows.length; i++) this.settingRows[i] = new RectF();
@@ -231,6 +254,11 @@ public final class PartyDashboard extends View {
 
   public void bind(final Snapshot data) {
     this.data = data;
+    if(data == null) this.itemResult("");
+    if(data == null || data.info == null) this.tool = Tool.PARTY;
+    else if(!data.preview) {
+      for(final Enemy enemy : data.enemies) this.journal.encounter(enemy, data.info.location());
+    }
     final boolean worldNow = data != null && data.map != null && data.map.worldMap;
     if(worldNow != this.lastWorldMap) {
       this.lastWorldMap = worldNow;
@@ -261,6 +289,40 @@ public final class PartyDashboard extends View {
     final float lx = (event.getX() - this.drawOffsetX) / this.drawScale;
     final float ly = (event.getY() - this.drawOffsetY) / this.drawScale;
 
+    if(this.tool != Tool.PARTY) {
+      if(this.usingItem) return true;
+      if(this.selectedSupply != null) {
+        if(this.btnClose.contains(lx, ly)) this.selectedSupply = null;
+        else if(lx >= 90 && lx <= 1150 && ly >= 300 && ly < 840) {
+          final int index = (int)((ly - 300) / 180);
+          if((ly - 300) % 180 < 148 && index < (this.selectedSupply.all() ? 1 : this.data.party.length)) {
+            final String target = this.selectedSupply.all() ? "" : this.data.party[index].details().id();
+            this.usingItem = PartyFeed.requestUse(this, new PartyFeed.Use(this.data, this.selectedSupply.id(), target));
+          }
+        }
+        this.invalidate();
+        return true;
+      }
+      this.itemMessage = "";
+      if(this.btnClose.contains(lx, ly)) this.tool = Tool.PARTY;
+      else if(this.tool == Tool.ITEMS && ly >= 150 && ly <= 222 && lx >= 72 && lx < 1168) {
+        this.filter = (int)((lx - 72) / 274);
+        this.page = 0;
+      } else if(this.tool == Tool.ITEMS && ly >= 240 && ly < 926 && lx >= 60 && lx <= 1180) {
+        final int index = this.page * 7 + (int)((ly - 240) / 98);
+        if(index < this.visibleItems.size()) {
+          final Supply item = this.visibleItems.get(index);
+          if(lx < 165) this.journal.toggle(item.id());
+          else if(!item.field() || this.data.enemies.length > 0 || this.data.turns.length > 0) this.itemMessage = "Use the battle command menu";
+          else this.selectedSupply = item;
+        }
+      } else if(ly >= 938 && ly <= 1050 && this.pages > 1) {
+        if(lx < 380) this.page = (this.page + this.pages - 1) % this.pages;
+        if(lx > 860) this.page = (this.page + 1) % this.pages;
+      }
+      this.invalidate();
+      return true;
+    }
     if(this.starsOpen || this.gearSlot >= 0) {
       if(this.btnClose.contains(lx, ly)) {
         this.starsOpen = false;
@@ -303,6 +365,13 @@ public final class PartyDashboard extends View {
       return true;
     }
 
+    if(this.shortcuts.contains(lx, ly) && this.data != null && this.data.info != null) {
+      this.tool = lx < 426 ? Tool.ITEMS : lx < 816 ? Tool.BESTIARY : Tool.XP;
+      this.page = 0;
+      this.filter = 0;
+      this.invalidate();
+      return true;
+    }
     if(!this.showingMap && this.data != null && this.drawn == this.data) {
       for(int i = 0; i < Math.min(3, this.data.party.length); i++) {
         final Details details = this.data.party[i].details();
@@ -401,14 +470,16 @@ public final class PartyDashboard extends View {
     final boolean mapView = this.showingMap && this.data != null && this.data.map != null;
 
     final Member detail = this.selected();
+    final boolean tools = count > 0 && this.data.info != null && !mapView && !this.settingsOpen;
+    final float extra = tools ? 86 : 0;
     final float logicalH;
-    if(mapView || this.settingsOpen || detail != null || this.starsOpen) {
+    if(mapView || this.settingsOpen || detail != null || this.starsOpen || this.tool != Tool.PARTY) {
       logicalH = 1080f;
     } else if(hasEnemies) {
       final int cardStep = 186;
-      logicalH = 114 + Math.max(1, count) * cardStep + 188 + (turns == 0 ? 12 : 196);
+      logicalH = extra + 114 + Math.max(1, count) * cardStep + 188 + (turns == 0 ? 12 : 196);
     } else {
-      logicalH = 132 + Math.max(1, count) * 232 + (turns == 0 ? 12 : 212);
+      logicalH = extra + 132 + Math.max(1, count) * 232 + (turns == 0 ? 12 : 212);
     }
     final float scale = Math.min(this.getWidth() / 1240f, this.getHeight() / logicalH);
     this.drawScale = scale;
@@ -424,6 +495,15 @@ public final class PartyDashboard extends View {
     this.zoom.setEmpty();
     this.pinHits.clear();
     this.floorsButton.setEmpty();
+    this.shortcuts.setEmpty();
+    if(this.tool != Tool.PARTY) {
+      if(this.tool == Tool.ITEMS) this.items(canvas);
+      else if(this.tool == Tool.BESTIARY) this.bestiary(canvas);
+      else this.experience(canvas);
+      canvas.restore();
+      this.drawn = this.data;
+      return;
+    }
     if(this.starsOpen || detail != null) {
       if(this.starsOpen) this.stars(canvas, this.data.info);
       else if(this.gearSlot >= 0) this.comparison(canvas, detail);
@@ -469,6 +549,12 @@ public final class PartyDashboard extends View {
 
     if(this.settingsOpen) {
       this.drawSettingsModal(canvas, logicalH);
+    } else if(tools) {
+      final int top = (int)logicalH - 86;
+      this.shortcuts.set(36, top, 1204, top + 70);
+      this.button(canvas, "ITEMS", 36, top, 378, 70);
+      this.button(canvas, "BESTIARY", 430, top, 380, 70);
+      this.button(canvas, "XP TRACKER", 826, top, 378, 70);
     }
     canvas.restore();
     this.drawn = this.data;
@@ -867,6 +953,100 @@ public final class PartyDashboard extends View {
       this.button(c, "NEXT", 888, 945, 280, 82);
       this.label(c, (this.page + 1) + " / " + this.pages, 620, 998, 30, MUTED, Paint.Align.CENTER, 360);
     }
+  }
+
+  private void items(final Canvas c) {
+    if(this.selectedSupply != null) {
+      this.pageHeader(c, this.selectedSupply.name(), "CANCEL", 1);
+      this.label(c, this.selectedSupply.description(), 94, 186, 30, MUTED, Paint.Align.LEFT, 1050);
+      this.label(c, "Tap a target to use one item", 94, 255, 30, GOLD, Paint.Align.LEFT, 1040);
+      for(int i = 0; i < (this.selectedSupply.all() ? 1 : this.data.party.length); i++) {
+        final Member m = this.data.party[i];
+        final String target = this.selectedSupply.all() ? "Use on all party members" : m.name() + "     HP " + m.hp() + "/" + m.maxHp()
+          + "     MP " + m.mp() + "/" + m.maxMp() + "     SP " + m.sp() + "/" + m.maxSp();
+        this.button(c, target, 90, 300 + i * 180, 1060, 148);
+      }
+      return;
+    }
+    this.visibleItems.clear();
+    for(final Supply item : this.data.info.supplies()) {
+      if(this.filter == 1 && !item.field() || this.filter == 2 && !item.battle()
+        || this.filter == 3 && !this.journal.pinned(item.id())) continue;
+      this.visibleItems.add(item);
+    }
+    this.visibleItems.sort(java.util.Comparator.comparing(item -> !this.journal.pinned(item.id())));
+    this.pageHeader(c, "Items", "PARTY", (this.visibleItems.size() + 6) / 7);
+    this.label(c, this.itemMessage.isEmpty() ? "Tap box to pin  /  Tap name to use" : this.itemMessage, 860, 94, 26, MUTED, Paint.Align.RIGHT, 525);
+    for(int i = 0; i < FILTERS.length; i++) {
+      this.button(c, FILTERS[i], 72 + 274 * i, 150, 264, 72);
+      if(i == this.filter) this.box(c, 72 + 274 * i, 216, 264, 6, GOLD);
+    }
+    if(this.visibleItems.isEmpty()) this.label(c, this.filter == 3 ? "Pin an item from All to see it here" : "No items in this category",
+      620, 490, 34, MUTED, Paint.Align.CENTER, 1060);
+    for(int i = 0; i < 7 && this.page * 7 + i < this.visibleItems.size(); i++) {
+      final Supply item = this.visibleItems.get(this.page * 7 + i);
+      final int y = 240 + i * 98;
+      this.box(c, 72, y, 1090, 1, FRAME_DARK);
+      if(this.journal.pinned(item.id())) this.drawStardust(c, 104, y + 45, 20);
+      else this.strokeBox(c, 90, y + 31, 28, 28, MUTED);
+      this.text(c, item.name(), 150, y + 40, 34, WHITE, HEADING, Paint.Align.LEFT, 685);
+      this.label(c, item.description(), 150, y + 78, 26, MUTED, Paint.Align.LEFT, 990);
+      this.label(c, item.field() ? item.battle() ? "Field / Battle" : "Field" : item.battle() ? "Battle" : "",
+        1000, y + 40, 25, STAR_BLUE, Paint.Align.RIGHT, 170);
+      this.label(c, "x " + item.count(), 1150, y + 40, 31, GOLD_BRIGHT, Paint.Align.RIGHT, 140);
+    }
+  }
+
+  private void bestiary(final Canvas c) {
+    final List<FieldJournal.Entry> entries = this.journal.catalog;
+    this.pageHeader(c, "Bestiary", "PARTY", (entries.size() + 3) / 4);
+    this.label(c, entries.size() + " encountered on this device", 72, 183, 29, STAR_BLUE, Paint.Align.LEFT, 1020);
+    if(entries.isEmpty()) this.label(c, "Enemies appear here as you encounter them", 620, 510, 34, MUTED, Paint.Align.CENTER, 1050);
+    for(int i = 0; i < 4 && this.page * 4 + i < entries.size(); i++) {
+      final var entry = entries.get(this.page * 4 + i);
+      final int y = 209 + 181 * i;
+      this.box(c, 72, y, 1090, 1, FRAME_DARK);
+      if(!entry.icon().isEmpty()) {
+        this.loadIcon(entry.icon());
+        final Bitmap icon = this.icons.get(entry.icon());
+        if(icon != null) {
+          this.destination.set(74, y + 32, 186, y + 88);
+          c.drawBitmap(icon, null, this.destination, null);
+        }
+      }
+      this.text(c, entry.name(), 210, y + 49, 36, WHITE, HEADING, Paint.Align.LEFT, 630);
+      this.label(c, entry.hp() + " HP", 1150, y + 49, 32, GREEN, Paint.Align.RIGHT, 300);
+      this.label(c, entry.xp() < 0 ? "Encounter again for rewards" : entry.xp() + " XP     " + entry.gold() + " G",
+        76, y + 148, 27, STAR_BLUE, Paint.Align.LEFT, 420);
+      if(entry.xp() >= 0) this.label(c, entry.loot().isEmpty() ? "No drops" : entry.loot(),
+        1150, y + 148, 27, GOLD_BRIGHT, Paint.Align.RIGHT, 645);
+      this.label(c, entry.area(), 210, y + 94, 26, MUTED, Paint.Align.LEFT, 425);
+      this.label(c, (entry.element().isEmpty() ? "Neutral" : entry.element()) +
+        (entry.weakness().isEmpty() ? "" : "    Weak to " + entry.weakness()), 1150, y + 94, 27, GOLD, Paint.Align.RIGHT, 505);
+    }
+  }
+
+  private void experience(final Canvas c) {
+    this.pageHeader(c, "Experience", "PARTY", 1);
+    int y = 150;
+    for(final Member m : this.data.party) {
+      if(m.details() == null) continue;
+      final Progress p = m.details().progress();
+      this.panel(c, 68, y, 1104, 275, this.cardGrad, FRAME_LIGHT, FRAME_DARK);
+      this.text(c, m.name(), 104, y + 57, 40, GOLD_BRIGHT, HEADING, Paint.Align.LEFT, 940);
+      this.xpLine(c, y + 116, "Lv. " + m.level(), p.xp(), p.next(), GREEN);
+      if(m.dLevel() > 0) this.xpLine(c, y + 209, "Dragoon Lv. " + m.dLevel(), p.dxp(), p.nextD(), GOLD);
+      else this.label(c, "Dragoon unavailable", 104, y + 209, 30, MUTED, Paint.Align.LEFT, 900);
+      y += 292;
+    }
+  }
+
+  private void xpLine(final Canvas c, final int y, final String level, final int xp, final int target, final int color) {
+    this.label(c, level, 104, y, 31, WHITE, Paint.Align.LEFT, 300);
+    this.label(c, xp + (target > 0 ? " / " + target : "") + " XP", 735, y, 29, MUTED, Paint.Align.RIGHT, 360);
+    this.label(c, target > 0 ? Math.max(0, target - xp) + " to next" : "MAX", 1136, y, 30, color, Paint.Align.RIGHT, 370);
+    this.box(c, 104, y + 17, 1032, 15, BG_DARK);
+    this.box(c, 104, y + 17, 1032 * (target > 0 ? Math.min(1f, xp / (float)target) : 1f), 15, color);
   }
 
   private void stars(final Canvas c, final Info info) {
